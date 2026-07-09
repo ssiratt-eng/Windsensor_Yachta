@@ -28,8 +28,16 @@ float dewp(float temp, float humidity) {
 }
 
 void calculationData(){
-  // Atomic Block (not interruptible)
+  // Snapshot the shared timer/ISR values into locals. This is the ONLY part
+  // that needs to be atomic. Everything below (I2C, OneWire, WiFi, math) runs
+  // with interrupts ENABLED so those buses and the WiFi stack are not starved.
+  float time1_avg, time2_avg, time1;
   ATOMIC(){
+    time1_avg = ::time1_avg;   // globals written by buildaverage()/counter ISR
+    time2_avg = ::time2_avg;
+    time1     = ::time1;
+  }
+
     // Is connected with extern WLAN network
     if(WiFi.localIP().toString() != "0.0.0.0"){
       fieldstrength = float(WiFi.RSSI());
@@ -49,15 +57,34 @@ void calculationData(){
       quality = 0;
     }
 
-    // Read device temperature 1Wire DS18B20
-    // The DS18B20 neeed a temperature compensation because the data rate is 2 Hz and heats up the sensor
-    if(String(actconf.tempSensorType) == "DS18B20"){
-      DS18B20.requestTemperatures();
-      if(String(actconf.tempUnit) == "C"){
-        temperature = float(DS18B20.getTempCByIndex(0) - 6.0);            // With temperature compensation
-      }
-      else{
-        temperature = float(DS18B20.getTempFByIndex(0) - (6.0 * 9 / 5));  // With temperature compensation
+    // Read device temperature 1Wire DS18B20 (non-blocking / asynchronous).
+    // In blocking mode requestTemperatures() waits ~750 ms for a 12-bit
+    // conversion; doing that every cycle stalls the whole system and can trip
+    // the watchdog. Instead we read the PREVIOUS conversion and immediately
+    // kick off the next one (setWaitForConversion(false) is set in setup()),
+    // no more often than tempInterval.
+    // NOTE: the -6.0 self-heating compensation was tuned for the old ~2 Hz
+    // polling. With this slower cadence the sensor self-heats far less, so
+    // re-check and likely reduce this offset after bench testing.
+    if(strcmp(actconf.tempSensorType, "DS18B20") == 0){
+      static unsigned long lastTempRead = 0;
+      const unsigned long tempInterval = 3000;   // [ms] temperature update period
+      if(millis() - lastTempRead >= tempInterval){
+        float rawC = DS18B20.getTempCByIndex(0);
+        if(rawC <= DEVICE_DISCONNECTED_C){        // -127 => sensor not responding
+          tempSensorStatus = 0;                   // FAULT (keep the last good value)
+        }
+        else{
+          tempSensorStatus = 1;                   // OK
+          if(strcmp(actconf.tempUnit, "C") == 0){
+            temperature = rawC - 6.0;                        // With temperature compensation
+          }
+          else{
+            temperature = (rawC - 6.0) * 9.0 / 5.0 + 32.0;   // With temperature compensation
+          }
+        }
+        DS18B20.requestTemperatures();   // start next conversion, returns immediately
+        lastTempRead = millis();
       }
     }
 
@@ -68,7 +95,7 @@ void calculationData(){
     }
 
     // Calculate wind direction for WiFi1000 wind sensor
-    if(String(actconf.windSensorType) == "WiFi 1000"){
+    if(strcmp(actconf.windSensorType, "WiFi 1000") == 0){
       // Calculate only wind direction when time values ok
       if(time1_avg < 1000 && time2_avg < 1000){
         // Raw wind direction 0...360°, dir[°] = time2[ms] / time1[ms] *360
@@ -76,14 +103,20 @@ void calculationData(){
       }
       magnitude = 0; // Set values for AS5600
       magsensor = 0;
+      windDirSensorOK = 1;   // WiFi 1000 uses no I2C direction sensor
     }
-    
+
     // Calculate wind direction for Yachta, Jukolein and Ventus wind sensor
-    if(String(actconf.windSensorType) == "Yachta" || String(actconf.windSensorType) == "Jukolein"){
-      // Read only magnetic values if the I2C device is ready
+    if(strcmp(actconf.windSensorType, "Yachta") == 0 || strcmp(actconf.windSensorType, "Jukolein") == 0){
+      // Runtime health check: re-probe the AS5600 on I2C. i2creadyAS5600 was only
+      // set at boot, but a masthead sensor can drop out later (moisture, corroded
+      // connector), so we must detect that instead of reading stale garbage.
+      Wire.beginTransmission(i2cAddressAS5600);
+      i2creadyAS5600 = (Wire.endTransmission() == 0) ? 1 : 0;
       if(i2creadyAS5600 == 1){
         magnitude = ams5600.getMagnitude();
         magsensor = ams5600.getRawAngle() * 0.087; // 0...4096 which is 0.087 of a degree
+        windDirSensorOK = (ams5600.detectMagnet() == 1) ? 1 : 0;  // magnet present?
         // Limiting values outer range
         if(magsensor < 0){
           magsensor = 0;
@@ -95,16 +128,20 @@ void calculationData(){
       else{
         magnitude = 0;
         magsensor = 0;
+        windDirSensorOK = 0;                        // I2C not responding => fault
       }
       rawwinddirection = magsensor;
     }
 
     // Calculate wind direction for Yachta 2.0 (Attention! Inverse rotation because the MT6701 measure counter clock)
-    if(String(actconf.windSensorType) == "Yachta 2.0"){
-      // Read only magnetic values if the I2C device is ready
+    if(strcmp(actconf.windSensorType, "Yachta 2.0") == 0){
+      // Runtime health check: re-probe the MT6701 on I2C (see AS5600 note above)
+      Wire.beginTransmission(i2cAddressMT6701);
+      i2creadyMT6701 = (Wire.endTransmission() == 0) ? 1 : 0;
       if(i2creadyMT6701 == 1){
         magnitude = 0;                              // 0...16384 which is 0.0219 of a degree
         magsensor = 360 - mt6701.getDegreesAngle(); // value in degree
+        windDirSensorOK = 1;
         // Limiting values outer range
         if(magsensor < 0){
           magsensor = 0;
@@ -116,12 +153,13 @@ void calculationData(){
       else{
         magnitude = 0;
         magsensor = 0;
+        windDirSensorOK = 0;                        // I2C not responding => fault
       }
       rawwinddirection = magsensor;
     }
 
     // Calculate wind direction for Ventus wind sensor (Attention! Inverse rotation because the AS5600 measure on bottom side)
-    if(String(actconf.windSensorType) == "Ventus"){
+    if(strcmp(actconf.windSensorType, "Ventus") == 0){
       // Read only magnetic values if the I2C device is ready
       if(i2creadyAS5600 == 1){
         magnitude = ams5600.getMagnitude();
@@ -140,8 +178,8 @@ void calculationData(){
       }
       rawwinddirection = magsensor;
       
-      if(i2creadyBME280 == 1 && String(actconf.tempSensorType) == "BME280"){
-        if(String(actconf.tempUnit) == "C"){
+      if(i2creadyBME280 == 1 && strcmp(actconf.tempSensorType, "BME280") == 0){
+        if(strcmp(actconf.tempUnit, "C") == 0){
           airtemperature = bme.readTemperature();
         }
         else{
@@ -193,7 +231,7 @@ void calculationData(){
       winddirection2 = 360 - winddirection;
     }
     // Calculate wind direction resolution for NoRa1000 wind sensor
-    if(String(actconf.windSensorType) == "WiFi 1000"){
+    if(strcmp(actconf.windSensorType, "WiFi 1000") == 0){
       // Wind direction resolution res[°] = 360 / time1
       dirresolution = 360 / (time1 * 10);  // now 100us counter
       if(dirresolution > 20.0){
@@ -201,20 +239,20 @@ void calculationData(){
       }
     }
     // Calculate wind direction resolution for Yachta and Jukolein wind sensor
-    if(String(actconf.windSensorType) == "Yachta" || String(actconf.windSensorType) == "Jukolein" || String(actconf.windSensorType) == "Ventus"){
+    if(strcmp(actconf.windSensorType, "Yachta") == 0 || strcmp(actconf.windSensorType, "Jukolein") == 0 || strcmp(actconf.windSensorType, "Ventus") == 0){
       dirresolution = 0.087;
     }
     // Calculate wind direction resolution for Yachta 2.0 wind sensor
-    if(String(actconf.windSensorType) == "Yachta 2.0"){
+    if(strcmp(actconf.windSensorType, "Yachta 2.0") == 0){
       dirresolution = 0.0219;
     }
     // Calculate only wind speed when time values ok
     if(time1_avg < 1000 && time2_avg < 1000){
-      if(String(actconf.windSensorType) == "WiFi 1000" || String(actconf.windSensorType) == "Ventus"){
+      if(strcmp(actconf.windSensorType, "WiFi 1000") == 0 || strcmp(actconf.windSensorType, "Ventus") == 0){
         // Wind speed n[Hz] = 1 / time1[ms] *1000  // 1 pulse per round
         windspeed_hz = 1.0 / time1_avg * 1000;
       }
-      if(String(actconf.windSensorType) == "Yachta" || String(actconf.windSensorType) == "Yachta 2.0" || String(actconf.windSensorType) == "Jukolein"){
+      if(strcmp(actconf.windSensorType, "Yachta") == 0 || strcmp(actconf.windSensorType, "Yachta 2.0") == 0 || strcmp(actconf.windSensorType, "Jukolein") == 0){
         // Wind speed n[Hz] = 1 / time1[ms] *1000 / 2
         windspeed_hz = 1.0 / time1_avg * 1000 / 2; // 2 pulses per round
       }
@@ -231,15 +269,15 @@ void calculationData(){
        windspeed_hz = 0.0;
     }
 
-    if(String(actconf.windSensorType) == "WiFi 1000"){
+    if(strcmp(actconf.windSensorType, "WiFi 1000") == 0){
       // Wind speed, v[m/s] = (2 * Pi * n[Hz] * r[m]) / lamda[1]
       windspeed_mps = (2 * pi * windspeed_hz * radius) / lamda;
     }
-    if(String(actconf.windSensorType) == "Yachta" || String(actconf.windSensorType) == "Yachta 2.0" || String(actconf.windSensorType) == "Jukolein"){
+    if(strcmp(actconf.windSensorType, "Yachta") == 0 || strcmp(actconf.windSensorType, "Yachta 2.0") == 0 || strcmp(actconf.windSensorType, "Jukolein") == 0){
       // Wind speed, v[m/s] = (2 * Pi * n[Hz] * r[m]) / lamda[1]
       windspeed_mps = (2 * pi * windspeed_hz * radius2) / lamda;
     }
-    if(String(actconf.windSensorType) == "Ventus"){
+    if(strcmp(actconf.windSensorType, "Ventus") == 0){
       // Wind speed, v[m/s] = (2 * Pi * n[Hz] * r[m]) / lamda[1]
       windspeed_mps = (2 * pi * windspeed_hz * radius3) / lamda;
     }
@@ -266,7 +304,6 @@ void calculationData(){
     if(windspeed_bft > 12){
      windspeed_bft = 12;
     }
-  }
 }
 
 void simulationData(){
@@ -281,7 +318,7 @@ void simulationData(){
     fieldstrength = -100;    // No signal
      quality = 100  - (((fieldstrength * -1) - 50) * 2);
       
-     if(String(actconf.tempUnit) == "C"){
+     if(strcmp(actconf.tempUnit, "C") == 0){
       //Basis unit is °C
       temperature = float(random(210, 220)) / 10;
      }

@@ -187,6 +187,14 @@ void setup() {
   Serial.begin(actconf.serspeed);   // Start serial communication
   delay(10);
 
+  // Initialise DS18B20 for NON-BLOCKING (asynchronous) temperature conversion.
+  // With setWaitForConversion(false), requestTemperatures() returns immediately
+  // instead of stalling ~750 ms; calculationData() reads the previous result
+  // and starts the next conversion. Kick off the first conversion here.
+  DS18B20.begin();
+  DS18B20.setWaitForConversion(false);
+  DS18B20.requestTemperatures();
+
 //  DebugPrint(3, "First EEPROM byte: ");
 //  DebugPrintln(3, value);
 
@@ -357,12 +365,18 @@ void setup() {
 //  DebugPrintln(3, actconf.apchannel);
   DebugPrint(3, "Max AP connections: ");
   DebugPrintln(3, actconf.maxconnections);
-  WiFi.mode(WIFI_AP_STA);
+  // Access-point-only mode: the phone connects directly to this sensor's own
+  // WiFi, so the sensor does not join any upstream network (STA). Pure AP is
+  // more stable on the ESP8266 than AP+STA, and it skips the blocking client
+  // connect at boot plus the background STA scanning that can drop the AP.
+  WiFi.persistent(false);              // Don't rewrite WiFi config to flash on every boot
+  WiFi.mode(WIFI_AP);
   IPAddress local_IP(192,168,5,1);
   IPAddress gateway(192,168,5,255);
   IPAddress subnet(255,255,255,0);
   WiFi.softAPConfig(local_IP, gateway, subnet);
   WiFi.softAP(actconf.sssid, actconf.spassword, actconf.apchannel, false, actconf.maxconnections);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);  // Keep the access point responsive (no modem sleep)
   hname = String(actconf.hostname) + "-" + String(actconf.sensorID);
   WiFi.hostname(hname);   // Provide the hostname
   DebugPrint(3, "Host name: ");
@@ -390,42 +404,13 @@ void setup() {
 
   #include "ServerPages.h"    // Webserver pages request functions
   
-  // Connect to WiFi network
-  DebugPrint(3, "Connecting WiFi client to ");
-  DebugPrintln(3, actconf.cssid);
-
-  // Load connection timeout from configuration (maxccount = (timeout[s] * 1000) / 500[ms])
-  maxccounter = (actconf.timeout * 1000) / 500;
-
-  // Wait until is connected otherwise abort connection after x connection trys
-  WiFi.begin(actconf.cssid, actconf.cpassword);
-  ccounter = 0;
-  while ((WiFi.status() != WL_CONNECTED) && (ccounter <= maxccounter)) {
-    delay(500);
-    DebugPrint(3, ".");
-    ccounter ++;
-  }
+  // AP-only mode: no WiFi client (STA) connection is made. This removes the
+  // blocking join attempt (up to the configured timeout) at every boot and the
+  // background STA scanning that can knock the SoftAP offline.
+  DebugPrintln(3, "AP-only mode: no WiFi client (STA) connection");
   DebugPrintln(3, "");
-  if (WiFi.status() == WL_CONNECTED){
-    DebugPrint(3, "WiFi client connected with IP: ");
-    DebugPrintln(3, WiFi.localIP());
-    DebugPrintln(3, "");
-    digitalWrite(ledPin, HIGH);           // LED off (Low activ)
-    
-    delay(100);
-  }
-  else{
-    WiFi.disconnect(true);                // Abort connection
-    DebugPrintln(3, "Connection aborted");
-    DebugPrintln(3, "");
-    for(int i = 0; i <= 5; i++){
-      digitalWrite(ledPin, HIGH);         // LED off (Low activ)
-      delay(100);
-      digitalWrite(ledPin, LOW);          // LED on (Low activ)
-      delay(100);
-    }
-  }
-  
+  digitalWrite(ledPin, HIGH);             // LED off (Low activ) - AP ready
+
   // Start the NMEA TCP server
   server.begin();
   DebugPrint(3, "NMEA-Server started at port: ");
@@ -469,6 +454,38 @@ void setup() {
 }
  
 //*********************************************************************************************
+// Emit all configured NMEA telegrams once.
+// If client != nullptr the sentences are written to the connected TCP client
+// (the sender functions also echo to Serial in the serial server modes).
+// If client == nullptr the sentences go to Serial only (server mode 1/4 with no
+// client connected). This single helper replaces four near-identical send
+// blocks that previously had to be kept in sync by hand.
+//*********************************************************************************************
+void emitTelegrams(WiFiClient* client) {
+  if (int(actconf.windSensor) == 1) {
+    if (client) {
+      client->println(sendMWV(1));   // Send NMEA telegrams
+      client->println(sendVWR(1));
+      client->println(sendVPW(1));
+      client->println(sendINF(1));
+    } else {
+      sendMWV(1);
+      sendVWR(1);
+      sendVPW(1);
+      sendINF(1);
+    }
+  }
+  if (int(actconf.tempSensor) == 1) {
+    if (strcmp(actconf.tempSensorType, "DS18B20") == 0) {
+      if (client) client->println(sendWST(1)); else sendWST(1);
+    }
+    if (strcmp(actconf.tempSensorType, "BME280") == 0) {
+      if (client) client->println(sendWSE(1)); else sendWSE(1);
+    }
+  }
+}
+
+//*********************************************************************************************
 // Loop section
 //*********************************************************************************************
 void loop() {
@@ -476,13 +493,31 @@ void loop() {
   httpServer.handleClient();        // HTTP Server-handler for HTTP update server
   MDNS.update();                    // Update DNS info
   
+  // Low-heap safety net: on a sensor that runs for weeks untouched, reboot
+  // rather than risk an allocation failure or hang if free heap ever falls too
+  // low. ESP8266 usable heap is ~40 kB; below ~6 kB things get unreliable.
+  static unsigned long lastHeapCheck = 0;
+  if (millis() - lastHeapCheck > 10000) {   // check every 10 s
+    lastHeapCheck = millis();
+    if (ESP.getFreeHeap() < 6000) {
+      DebugPrintln(1, "Low heap - restarting ESP");
+      delay(50);
+      ESP.restart();
+    }
+  }
+
   // Check if a client is connected
   WiFiClient client = server.available();
   int i = 0;
   
-  if(!client.connected() && WiFi.status() != WL_CONNECTED){
-    digitalWrite(ledPin, LOW);      // LED on (Low activ)
+  // LED status (AP-only): solid ON while no device is connected to the access
+  // point, OFF once your phone (or any station) is connected.
+  if(WiFi.softAPgetStationNum() == 0){
+    digitalWrite(ledPin, LOW);      // LED on (Low activ) - waiting for a connection
     i = 0;
+  }
+  else{
+    digitalWrite(ledPin, HIGH);     // LED off (Low activ) - a device is connected
   }
 
   // While client is connected or Serial Mode is active
@@ -509,20 +544,7 @@ void loop() {
       DebugPrintln(3, i);
           
       if((int(actconf.serverMode) == 0) || (int(actconf.serverMode) == 1) || (int(actconf.serverMode) == 4)){
-         if(int(actconf.windSensor) == 1){
-          client.println(sendMWV(1));  // Send NMEA telegrams
-          client.println(sendVWR(1));
-          client.println(sendVPW(1));
-          client.println(sendINF(1));
-         }
-        if(int(actconf.tempSensor) == 1){
-          if(String(actconf.tempSensorType) == "DS18B20"){
-            client.println(sendWST(1));
-          }
-          if(String(actconf.tempSensorType) == "BME280"){
-            client.println(sendWSE(1));
-          }    
-        } 
+        emitTelegrams(&client);
       }
          
       flashLED(10);                 // Flash LED for data transmission
@@ -537,20 +559,7 @@ void loop() {
       DebugPrintln(3, i);
       
       if((int(actconf.serverMode) == 0) || (int(actconf.serverMode) == 1) || (int(actconf.serverMode) == 4)){
-        if(int(actconf.windSensor) == 1){
-          client.println(sendMWV(1));  // Send NMEA telegrams
-          client.println(sendVWR(1));
-          client.println(sendVPW(1));
-          client.println(sendINF(1));
-        }
-        if(int(actconf.tempSensor) == 1){
-          if(String(actconf.tempSensorType) == "DS18B20"){
-            client.println(sendWST(1));
-          }
-          if(String(actconf.tempSensorType) == "BME280"){
-            client.println(sendWSE(1));
-          }    
-        }
+        emitTelegrams(&client);
       }
            
       flashLED(10);                 // Flash LED for data transmission
@@ -563,20 +572,7 @@ void loop() {
   if(!client.connected() && (int(actconf.serverMode) == 1 || int(actconf.serverMode) == 4)){
     // Sending NMEA data with normal speed
     if (windspeed_mps > 0 && flag1 == true){  
-      if(int(actconf.windSensor) == 1){
-        sendMWV(1);  // Send NMEA telegrams
-        sendVWR(1);
-        sendVPW(1);
-        sendINF(1);
-      }
-      if(int(actconf.tempSensor) == 1){
-        if(String(actconf.tempSensorType) == "DS18B20"){
-          sendWST(1);
-        }
-        if(String(actconf.tempSensorType) == "BME280"){
-          sendWSE(1);
-        }    
-      }
+      emitTelegrams(nullptr);       // Serial only (no TCP client)
 
       flashLED(10);                 // Flash LED for data transmission
       flag1 = false;                // Reset the flag
@@ -584,25 +580,22 @@ void loop() {
 
     // Sending NMEA data with reduced speed
     if (windspeed_mps <= 0 && flag2 == true){      
-      if(int(actconf.windSensor) == 1){
-        sendMWV(1);  // Send NMEA telegrams
-        sendVWR(1);
-        sendVPW(1);
-        sendINF(1);
-      }
-      if(int(actconf.tempSensor) == 1){
-        if(String(actconf.tempSensorType) == "DS18B20"){
-          sendWST(1);
-        }
-        if(String(actconf.tempSensorType) == "BME280"){
-          sendWSE(1);
-        }    
-      }
+      emitTelegrams(nullptr);       // Serial only (no TCP client)
            
       flashLED(10);                 // Flash LED for data transmission
       flag2 = false;                // Reset the flag
     }
   }
 
-  delay(150);                       // Delay for load reducing
+  // Pacing (~150 ms, "load reducing") WITHOUT starving the servers: keep
+  // handling HTTP (update page, JSON) and mDNS in short slices instead of one
+  // blind delay(150). delay(5) yields to the WiFi/system stack each slice.
+  unsigned long paceStart = millis();
+  while (millis() - paceStart < 150) {
+    httpServer.handleClient();
+    if (actconf.mDNS == 1) {
+      MDNS.update();
+    }
+    delay(5);
+  }
 }

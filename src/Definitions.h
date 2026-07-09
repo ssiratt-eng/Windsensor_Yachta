@@ -97,6 +97,12 @@ volatile float airhumidity;       // Air humidity in [%] (BME280)
 volatile float dewpoint;          // Dewpoint in [%] calculated with air humidity and airtemperature
 volatile float altitude;          // Altitude in [m] calculated with air pressure (BME280)
 
+// Health / diagnostics (exposed via /json so faults are visible without a serial console)
+String resetReason = "";          // Reason for the last reset (ESP.getResetReason)
+uint32_t minFreeHeap = 0xFFFFFFFF;// Lowest free heap seen since boot [Byte]
+volatile int windDirSensorOK = 1; // Wind direction sensor health: 1 = OK, 0 = fault (I2C/magnet)
+volatile int tempSensorStatus = 1;// Temperature sensor health: 1 = OK, 0 = fault (disconnected)
+
 volatile bool sensor1TimeArray[1000]; // Time array for Hall sensor 1 (Debug Mode)
 volatile bool sensor2TimeArray[1000]; // Time array for Hall sensor 2 (Debug Mode)
 

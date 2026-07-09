@@ -111,8 +111,10 @@ void DebugPrint(int type, IPAddress x){
 }
 
 // Interrupt routine for wind speed and Hall sensor data array saving
+// NOTE: Do not call noInterrupts()/interrupts() inside a hardware ISR. The ISR
+// already runs with interrupts masked; re-enabling them here would allow
+// reentrancy. Keep this routine as short as possible.
 void ICACHE_RAM_ATTR interruptRoutine1() {
-  noInterrupts();
   // Run if not Demo mode
   if (actconf.serverMode != 4){
     if(marker1 == 0){
@@ -147,12 +149,10 @@ void ICACHE_RAM_ATTR interruptRoutine1() {
       rpcounter = 0;                    // Reset raw pulse counter for wind direction sensor
     }
   }
-  interrupts();
 }
 
 // Interrupt routine for wind direction
 void ICACHE_RAM_ATTR interruptRoutine2() {
-  noInterrupts();
   // Run if not Demo mode
   if (actconf.serverMode != 4){
     marker2 = 0;
@@ -160,12 +160,10 @@ void ICACHE_RAM_ATTR interruptRoutine2() {
       rpcounter += 1;                   // Increment raw pulse counter for wind direction sensor
     }
   }
-  interrupts();
 }
 
 // Timer1 hardware interrupt routine for 100us counter
 void ICACHE_RAM_ATTR counter(){
-  noInterrupts();
   if(marker1 == 1){
     counter1 += 1;
   }
@@ -181,12 +179,13 @@ void ICACHE_RAM_ATTR counter(){
     }
     scounter += 1;
   }
-  interrupts();  
 }
 
 // Timer2 routine for average building
+// Runs in Ticker (system) context. Serial debug output must stay OUTSIDE the
+// critical section; only the reads of the ISR-written time arrays and the
+// writes of the averaged results are wrapped in a short ATOMIC block.
 void buildaverage() {
-  noInterrupts();
   int i = 0;
   float value1 = 0.0;
   float value2 = 0.0;
@@ -206,38 +205,37 @@ void buildaverage() {
     average = 10;
   }
 
-  // Calculate average values
-  for(i = 0; i < average; i++){
-    value1 += timearray1[i];
-    value2 += timearray2[i];
+  ATOMIC(){
+    // Calculate average values
+    for(i = 0; i < average; i++){
+      value1 += timearray1[i];
+      value2 += timearray2[i];
+    }
+
+    time1_avg =  value1 / average;
+
+    // Overflow exception from 0° to 360° and backwarts for time2_avg
+    if((value2 / average) >= 0){                    // If average value from time2 positiv (in range 0°...180°)
+      time2_avg =  value2 / average;
+    }
+    else{                                           // If average value from time2 negativ (in range >180°...360°)
+      time2_avg =  time1_avg + (value2 / average);
+    }
   }
-  
-  time1_avg =  value1 / average;
-  
-  // Overflow exception from 0° to 360° and backwarts for time2_avg
-  if((value2 / average) >= 0){                    // If average value from time2 positiv (in range 0°...180°)
-    time2_avg =  value2 / average;
-  }
-  else{                                           // If average value from time2 negativ (in range >180°...360°)
-    time2_avg =  time1_avg + (value2 / average);
-  }
-  interrupts();
 }
 
 // Timer3 routine for NMEA data sending with normal speed (all 1s)
 void sendNMEA() {
-  noInterrupts();
-  // Set data sending flag1
+  // Set data sending flag1 (single volatile write, atomic on ESP8266)
   flag1 = true;
-  interrupts();
 }
 
 // Timer4 routine for NMEA data sending with reduced speed (all 3s)
 void sendNMEA2() {
-  noInterrupts();
   // Set data sending flag2
   flag2 = true;
-  // Flag for zero wind speed detection (true = zero)
+  // Flag for zero wind speed detection (true = zero).
+  // icounter is written by interruptRoutine1; a 32-bit read is atomic on ESP8266.
   if(icounter == icounterold){
     flag3 = true;
   }
@@ -245,12 +243,14 @@ void sendNMEA2() {
     flag3 = false;
   }
   icounterold = icounter;
-  interrupts();
 }
 
-// Timer5 routine for calculation of wind data (all 500ms)
+// Timer5 routine for calculation of wind data (all 500ms).
+// Interrupts are NOT disabled here: calculationData()/simulationData() perform
+// I2C, OneWire and WiFi calls that must run with interrupts enabled. The small
+// critical section (snapshotting shared timer values) lives inside those
+// functions via ATOMIC().
 void winddata(){
-  noInterrupts();
   // Simulation if Server Mode 4
   if(actconf.serverMode == 4){
     simulationData();
@@ -258,7 +258,6 @@ void winddata(){
   else{
     calculationData();
   }
-  interrupts();
 }
 
 // Checksum calculation for NMEA
@@ -361,15 +360,21 @@ char* toChar(String command){
     }
 }
 
-// Seaching the index for a value in a string array
-int getindex(String data[], String compare){
+// Searching the index for a value in a string array.
+// Templated on the array size N so the loop is bounded to the real array
+// length (the size is deduced from the reference, not lost to pointer decay).
+// This removes the previous out-of-bounds read that happened when the searched
+// value was not present and the loop walked past the end looking for a
+// zero-length terminator that the selection arrays do not contain.
+template <size_t N>
+int getindex(String (&data)[N], String compare){
   // For all array elements
-  for(int i=0; data[i].length() != 0; i++){
-    DebugPrint(3, i);
+  for(size_t i = 0; i < N; i++){
+    DebugPrint(3, int(i));
     DebugPrint(3, " : ");
-     DebugPrintln(3, data[i]);
+    DebugPrintln(3, data[i]);
     if(data[i] == compare){
-      return i; 
+      return i;
     }
   }
   return 0;

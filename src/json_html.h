@@ -12,13 +12,13 @@ String JSON()
 
     // Wind speed value for Web interface depends on unit
     windspeed = windspeed_mps;
-    if (String(actconf.speedUnit) == "km/h") {
+    if (strcmp(actconf.speedUnit, "km/h") == 0) {
        windspeed = windspeed_kph;
      }
-     if (String(actconf.speedUnit) == "kn") {
+     if (strcmp(actconf.speedUnit, "kn") == 0) {
        windspeed = windspeed_kn;
      }
-     if (String(actconf.speedUnit) == "bft") {
+     if (strcmp(actconf.speedUnit, "bft") == 0) {
        windspeed = windspeed_bft;
      }
      if ((winddirection > (180 - actconf.downWindRange)) && (winddirection < (actconf.downWindRange + 180))){
@@ -110,6 +110,7 @@ String JSON()
 )json";
 
     String content = FPSTR(kJsonTemplate);
+    content.reserve(content.length() + 600);   // pre-grow once so the ~55 replaces below don't reallocate repeatedly
     content.replace("<<DEVNAME>>", actconf.devname);
     content.replace("<<CRIGHTS>>", actconf.crights);
     content.replace("<<FVERSION>>", actconf.fversion);
