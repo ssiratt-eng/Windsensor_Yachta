@@ -98,6 +98,14 @@ String JSON()
       "Altitude": { "Value": <<ALTITUDE>>, "Unit": "m" }
     },
 
+    "Health": {
+      "ResetReason": "<<RESET_REASON>>",
+      "Uptime": { "Value": <<UPTIME>>, "Unit": "s" },
+      "MinFreeHeapSize": { "Value": <<MIN_FREE_HEAP>>, "Unit": "Byte" },
+      "WindDirSensorStatus": "<<WINDDIR_STATUS>>",
+      "TempSensorStatus": "<<TEMP_STATUS>>"
+    },
+
     "NMEAValues": {
       "String1": "<<NMEA_STRING1>>",
       "String2": "<<NMEA_STRING2>>",
@@ -161,6 +169,11 @@ String JSON()
     content.replace("<<AIR_HUMIDITY>>", String(airhumidity));
     content.replace("<<DEWPOINT>>", String(dewpoint));
     content.replace("<<ALTITUDE>>", String(altitude));
+    content.replace("<<RESET_REASON>>", resetReason);
+    content.replace("<<UPTIME>>", String(millis() / 1000));
+    content.replace("<<MIN_FREE_HEAP>>", String(minFreeHeap));
+    content.replace("<<WINDDIR_STATUS>>", String(windDirSensorOK ? "OK" : "FAULT"));
+    content.replace("<<TEMP_STATUS>>", String((actconf.tempSensor == 0) ? "OFF" : (tempSensorStatus ? "OK" : "FAULT")));
     content.replace("<<NMEA_STRING1>>", sendMWV(0));
     content.replace("<<NMEA_STRING2>>", sendVWR(0));
     content.replace("<<NMEA_STRING3>>", sendVPW(0));

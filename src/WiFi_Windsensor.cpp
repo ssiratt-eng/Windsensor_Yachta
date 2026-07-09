@@ -195,6 +195,13 @@ void setup() {
   DS18B20.setWaitForConversion(false);
   DS18B20.requestTemperatures();
 
+  // Capture why the device last reset (normal / brownout / watchdog / exception).
+  // Surfaced in /json so it can be diagnosed without a serial console at the masthead.
+  resetReason = ESP.getResetReason();
+  minFreeHeap = ESP.getFreeHeap();        // seed the worst-case heap tracker with the boot value
+  DebugPrint(3, "Last reset reason: ");
+  DebugPrintln(3, resetReason);
+
 //  DebugPrint(3, "First EEPROM byte: ");
 //  DebugPrintln(3, value);
 
@@ -499,7 +506,9 @@ void loop() {
   static unsigned long lastHeapCheck = 0;
   if (millis() - lastHeapCheck > 10000) {   // check every 10 s
     lastHeapCheck = millis();
-    if (ESP.getFreeHeap() < 6000) {
+    uint32_t freeHeap = ESP.getFreeHeap();
+    if (freeHeap < minFreeHeap) minFreeHeap = freeHeap;   // track worst case for /json health
+    if (freeHeap < 6000) {
       DebugPrintln(1, "Low heap - restarting ESP");
       delay(50);
       ESP.restart();

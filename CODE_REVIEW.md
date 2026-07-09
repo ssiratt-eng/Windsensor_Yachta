@@ -214,25 +214,49 @@ These are beyond the original 1–10 review and were added for how the sensor is
 ### U3. Low-heap auto-reboot safety net — ✅ Done
 `loop()` checks `ESP.getFreeHeap()` every 10 s and calls `ESP.restart()` if it falls below ~6 kB — insurance against any residual fragmentation on a device that runs for weeks untouched.
 
+### U4. Runtime sensor fault detection — ✅ Done
+The `i2creadyX` flags were set only at boot, so a mid-season sensor dropout (moisture, corroded masthead connector) went undetected and reported plausible-looking garbage. `calculationData()` now re-probes the direction sensor on I2C every cycle and, for the AS5600, also checks the magnet-detect bit → `windDirSensorOK`. The DS18B20 read checks for the `-127 °C` "disconnected" value → `tempSensorStatus` (and holds the last good reading on fault). No status is exposed for wind *speed* — a reed/Hall pulse count can't tell "no wind" from "broken sensor" apart.
+
+### U5. Health telemetry in `/json` — ✅ Done
+New `Health` block so the masthead unit can be diagnosed from the app without a serial console: `ResetReason` (why it last rebooted — brownout / watchdog / exception / normal), `Uptime`, `MinFreeHeapSize` (worst-case heap since boot — early warning of a leak), and `WindDirSensorStatus` / `TempSensorStatus` (`OK` / `FAULT` / `OFF`).
+
+### U6. AP name/password defaults — ✅ Done
+`Configuration.h` defaults changed to SSID `MoiraWind` and a non-obvious placeholder password (was `12345678`). **Change the placeholder to your own — ideally via the web Settings page so the real password isn't committed to source.** Existing EEPROM config takes precedence (see note below), so on an already-configured unit these apply only via the Settings page or a `valid` bump.
+
 ### Not changed — intentional
 - **SoftAP IP `192.168.5.1`** (README says `192.168.4.1`): the `.4`→`.5` difference is a **deliberate deconfliction** from ESP32s that default to `192.168.4.1` in SoftAP mode. Left as-is — do not "fix" it. (Separate detail, also left alone: the gateway's last octet is `.255` rather than `.1`.)
 - **NMEA TCP server / sentence builders** still run even though this install doesn't use NMEA — harmless, and skipping them was not requested.
 
 ---
 
+## Board cross-check (from the schematic / PCB)
+
+Cross-checked the firmware against the board — AS5600 (direction), DS18B20 (temperature), SS40A Hall (speed), ESP-12E/F, DCDCMINI 3.3 V, reverse-polarity diode, 36 V max input.
+
+- **`windSensorType` default corrected — ✅ Done.** The direction sensor is an **AS5600** = the **"Yachta"** type. The shipped default was **"Yachta 2.0"**, which drives an **MT6701** (I2C `0x06`) that isn't on this board — so a fresh flash or a `valid`-triggered defaults reset would leave wind direction dead. Default is now `"Yachta"`. The running unit is unaffected (EEPROM wins); **verify this matches your unit's current Settings value** — it could instead be `Jukolein` if the speed Hall sits on GPIO2 rather than GPIO14 (same AS5600, different pin map).
+- **Speed sensor is a Hall switch (SS40A), not a reed.** Firmware comments say "reed switch" — functionally identical (a digital pulse), just a doc nit; the internal `INPUT_PULLUP` suits the Hall's open-collector output.
+- **Decoupling (optional, hardware):** the 3.3 V rail has 22 µF + 0.1 µF. With modem sleep now disabled the ESP draws steadier current plus WiFi-TX spikes; ~100 µF of extra bulk at the ESP `VCC` would add margin. The house-battery supply is stable, so this is belt-and-braces.
+- **DS18B20 `DQ` pull-up:** OneWire prefers 4.7 kΩ; the board uses 10 kΩ. Fine for the short on-board trace — only revisit if temperature ever reads intermittently.
+
+---
+
 ## What changed, by file
 
-- **`Calculation.h`** — `calculationData()`: tiny `ATOMIC()` snapshot (#2), async DS18B20 read (#1), `strcmp` sensor-type comparisons (#4).
+- **`Calculation.h`** — `calculationData()`: tiny `ATOMIC()` snapshot (#2), async DS18B20 read (#1), `strcmp` sensor-type comparisons (#4); runtime I2C re-probe + magnet/temperature fault detection (U4).
 - **`FunctionsLib.h`** — ISRs no longer toggle interrupts (#3); `buildaverage`/`sendNMEA`/`sendNMEA2`/`winddata` cleaned up (#3); `getindex()` bounded template (#5).
 - **`NMEATelegrams.h`** — `strcmp` comparisons (#4); one-decimal formatting (#9).
-- **`WiFi_Windsensor.cpp`** — DS18B20 async init in `setup()` (#1); `emitTelegrams()` helper replacing 4 send blocks (#6); non-blocking idle pacing (#8); `strcmp` in the loop send path (#4); AP-only WiFi + no modem sleep + `persistent(false)` (U1); station-aware status LED (U1); low-heap auto-reboot (U3).
-- **`json_html.h`** — `strcmp` comparisons + `reserve()` on the response string (U2).
+- **`WiFi_Windsensor.cpp`** — DS18B20 async init in `setup()` (#1); `emitTelegrams()` helper replacing 4 send blocks (#6); non-blocking idle pacing (#8); `strcmp` in the loop send path (#4); AP-only WiFi + no modem sleep + `persistent(false)` (U1); station-aware status LED (U1); low-heap auto-reboot (U3); reset-reason capture + min-heap tracking (U5).
+- **`json_html.h`** — `strcmp` comparisons + `reserve()` on the response string (U2); `Health` block (U5).
+- **`Definitions.h`** — health/telemetry globals: `resetReason`, `minFreeHeap`, `windDirSensorOK`, `tempSensorStatus` (U4/U5).
+- **`Configuration.h`** — AP SSID/password defaults (U6); `windSensorType` default `Yachta 2.0` → `Yachta` to match the AS5600 board (Board cross-check).
 
 ## Before flashing
 
 1. **Build it** — PlatformIO / `bash run`. The changes were verified structurally (brace balance, logic) via file review, but not compiled here.
 2. **Re-check the DS18B20 `-6.0 °C` offset (#1)** as its own step — with ~3 s polling the sensor self-heats much less, so the offset is likely now too large. Compare against a reference thermometer and adjust.
 3. Flash as small, separate commits if you can, so any regression is easy to bisect.
+4. **Confirm `windSensorType`** matches your unit (Settings page). The default is now `Yachta` (AS5600); the change is only felt on a fresh EEPROM or a `valid` bump.
+5. **Applying the new SSID/password:** set them on the web Settings page (keeps your running config), or bump `valid` 12→13 to force a full defaults reset — the latter also resets calibration/offset and everything else, so re-enter those.
 
 ## Still open
 

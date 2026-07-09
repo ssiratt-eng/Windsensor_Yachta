@@ -15,8 +15,8 @@ typedef struct {
   char cssid[31] = "MyBoat";                // SSID of WiFi Client
   char cpassword[31] = "S6587rr94P";        // Password of WiFi Client
   int timeout = 30;                         // Connection timeout for client in [s] [30|90|120|150|180|210|240|270|300]
-  char sssid[31] = "Yachta";                // SSID of WiFi Server
-  char spassword[31] = "12345678";          // Password of WiFi Server
+  char sssid[31] = "MoiraWind";             // SSID of WiFi Server (access point the phone joins)
+  char spassword[31] = "Windward7Knots";    // Password of WiFi Server - CHANGE to your own (min 8 chars). Prefer setting it via the web Settings page so it isn't stored in source.
   int apchannel = 1;                        // Assess Point channel [1...13]
   int maxconnections = 2;                   // Max number of connection for WiFi clients [1...4]
   int mDNS = 1;                             // Using mDNS service [0|1] 0=off, 1=on
@@ -29,7 +29,7 @@ typedef struct {
   char instrumentType[8] = "complex";       // Instrument type [simple|complex] simple = Canvas HTML5 , complex = Canvas Steel Series library
   int instrumentSize = 400;                 // Instrument size X * Y [pix] [200|250|300|350|400|450|500|550|600]
   int sensorID = 0;                         // ID of sensor [0...9]
-  char windSensorType[15] = "Yachta 2.0";   // Type of wind sensor [WiFi 1000|Yachta|Yachta 2.0|Jukolein|Ventus]
+  char windSensorType[15] = "Yachta";       // Type of wind sensor [WiFi 1000|Yachta|Yachta 2.0|Jukolein|Ventus]. This board has an AS5600 = "Yachta" ("Yachta 2.0" is the MT6701 variant). Verify against your working unit's setting.
   int windSensor = 1;                       // Send wind data 0=off 1=on (WIMWV, WIVWR, WIVPW, PWINF) or Serial or JSON
   char windType[2] = "R";                   // Type of wind R=relative, T=true
   int offset = 0;                           // Offset of wind direction [-180°...+180°]

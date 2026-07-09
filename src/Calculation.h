@@ -160,10 +160,13 @@ void calculationData(){
 
     // Calculate wind direction for Ventus wind sensor (Attention! Inverse rotation because the AS5600 measure on bottom side)
     if(strcmp(actconf.windSensorType, "Ventus") == 0){
-      // Read only magnetic values if the I2C device is ready
+      // Runtime health check: re-probe the AS5600 on I2C (see note above)
+      Wire.beginTransmission(i2cAddressAS5600);
+      i2creadyAS5600 = (Wire.endTransmission() == 0) ? 1 : 0;
       if(i2creadyAS5600 == 1){
         magnitude = ams5600.getMagnitude();
         magsensor = 360 - ams5600.getRawAngle() * 0.087; // 0...4096 which is 0.087 of a degree
+        windDirSensorOK = (ams5600.detectMagnet() == 1) ? 1 : 0;  // magnet present?
         // Limiting values outer range
         if(magsensor < 0){
           magsensor = 0;
@@ -175,10 +178,12 @@ void calculationData(){
       else{
         magnitude = 0;
         magsensor = 0;
+        windDirSensorOK = 0;                        // I2C not responding => fault
       }
       rawwinddirection = magsensor;
-      
+
       if(i2creadyBME280 == 1 && strcmp(actconf.tempSensorType, "BME280") == 0){
+        tempSensorStatus = 1;                       // BME280 responding => OK
         if(strcmp(actconf.tempUnit, "C") == 0){
           airtemperature = bme.readTemperature();
         }
@@ -191,6 +196,9 @@ void calculationData(){
         altitude = bme.readAltitude(SEALEVELPRESSURE_HPA);
       }
       else{
+        if(strcmp(actconf.tempSensorType, "BME280") == 0){
+          tempSensorStatus = 0;                     // BME280 configured but not responding => fault
+        }
         airtemperature = 0;
         airpressure = 0;
         airhumidity = 0;

@@ -60,9 +60,26 @@ With the [Web Flash Tool](https://norbert-walter.github.io/Windsensor_Yachta/fla
 * Webserver port 80
 * TCP port 6666
 * TCP NMEA0183 telegram MWV, VWR, VPW, INF
-* JSON http://192.168.4.1/json
+* JSON http://192.168.5.1/json
 * Firmware update via Internet
 * Android App
+
+## This build — Moira V1.0 (AS5600 / "Yachta" type)
+
+This board uses an **AS5600** magnetic encoder for wind direction (I2C address `0x36`), a **DS18B20** for temperature, and an **SS40A** Hall sensor for wind speed. In the firmware this is **Wind Sensor Type = "Yachta"**.
+
+**Important:** do **not** select **"Yachta 2.0"** — that is the MT6701 variant (I2C address `0x06`), which this board does not have, so wind direction would read zero even with perfect wiring. The shipped default is now `"Yachta"`; if wind direction ever reads nothing, check this setting first on the **Settings** page.
+
+### Connecting
+
+The firmware runs as a standalone WiFi **access point** — connect your phone, tablet or laptop directly to it (no separate boat network is required):
+
+* **WiFi network (SSID):** `MoiraWind` — change the password from the default on the **Settings** page
+* **Web interface / app:** `http://192.168.5.1`
+* **JSON data:** `http://192.168.5.1/json`
+* **mDNS name:** `windsensor-<SensorID>.local` (e.g. `windsensor-0.local`)
+
+> The access-point IP is `192.168.5.1`, **not** the `192.168.4.1` mentioned elsewhere in this document. This is deliberate, to avoid clashing with other ESP32 devices that default to `192.168.4.1`.
 
 ## How can I use it?
 
