@@ -72,8 +72,8 @@ String Windi()
  // Clean custom readout overlaid ON the gauge face (built-in LCD is off to avoid its leading-zero bug).
  // Direction and speed are positioned independently as a % of the gauge - nudge the two top: values to taste.
  content += F("<div id='readout' style='position:absolute; left:0; right:0; top:0; bottom:0; pointer-events:none; font-weight:bold; color:#FFFFFF; text-shadow:0 0 5px #000, 0 0 5px #000;'>");
- content += F("<div style='position:absolute; left:50%; top:36%; transform:translate(-50%,-50%); font-size:3.25em; white-space:nowrap;'><span id='rdir'>---</span><sup style='font-size:0.45em;'>&deg;</sup></div>");
- content += F("<div style='position:absolute; left:50%; top:68%; transform:translate(-50%,-50%); font-size:3.25em; white-space:nowrap;'><span id='rspd'>---</span><span style='font-size:0.6em;'>");
+ content += F("<div style='position:absolute; left:50%; top:35%; transform:translate(-50%,-50%); font-size:3.25em; white-space:nowrap;'><span id='rdir'>---</span><sup style='font-size:0.45em;'>&deg;</sup></div>");
+ content += F("<div style='position:absolute; left:50%; top:65%; transform:translate(-50%,-50%); font-size:3.25em; white-space:nowrap;'><span id='rspd'>---</span> <span style='font-size:0.6em;'>");
  content += String(actconf.speedUnit);
  content += F("</span></div>");
  content += F("</div>");

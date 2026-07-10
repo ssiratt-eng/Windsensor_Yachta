@@ -83,6 +83,12 @@ The firmware runs as a standalone WiFi **access point** — connect your phone, 
 
 > The access-point IP is `192.168.5.1`, **not** the `192.168.4.1` mentioned elsewhere in this document. This is deliberate, to avoid clashing with other ESP32 devices that default to `192.168.4.1`.
 
+### Display & calibration
+
+The web instrument shows a full **0–360° compass** with a clean readout on the gauge face (3-digit direction with a superscript degree symbol, and speed), red/green port/starboard bow markers that meet at 0°, and a yellow dead-downwind marker. Temperature has a **Temperature Offset** field on the **Settings** page (default 10.5 °C) to null out the self-heating of the sealed masthead enclosure. The connection-quality (CQ) readout and the copyright/version and device-name headers were removed for a clean display.
+
+A full record of the firmware and UI changes — reliability fixes, the AS5600L address fix, WiFi/AP tuning, sensor-health telemetry, and the display pass — is in [`CODE_REVIEW.md`](CODE_REVIEW.md).
+
 ## How can I use it?
 
 I use the windsensor in combination with [OpenPlotter](http://www.sailoog.com/openplotter) on a Raspberry Pi 3B. OpenPlotter serves as access point for WiFi devices. The windsensor connects to OpenPlotter via WiFi and transmits the NMEA0183 data telegrams every second. The windsensor sends NMEA0183 telegrams. Check here [link](http://www.nmea.de/nmea0183datensaetze.html) for more information. 

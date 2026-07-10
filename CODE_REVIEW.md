@@ -2,13 +2,13 @@
 
 ESP8266 (Wemos D1 mini) wind sensor firmware. Focus: reliability for continuous (24/7) marine operation, and correctness of the measurement path. Findings are prioritized; each has a concrete fix.
 
-**Status (updated 8 July 2026): all Critical, High, and actioned Medium items are implemented.** The fixes are marked ✅ below with the actual change made (which sometimes differs from the originally-proposed fix — noted inline). Two items were intentionally not changed: #7 (single-client is correct for this install) and #10 (needs bench observation). The original review text is kept for reference.
+**Status (updated 9 July 2026): all Critical, High, and actioned Medium items are implemented, plus a use-case tuning pass (U1–U6), a schematic/board cross-check, and a display/UI pass (D1–D7).** The AS5600L I2C-address fix (Board cross-check) is what finally got wind direction working; temperature now reads correctly via the Settings offset. Fixes are marked ✅ below with the actual change made (which sometimes differs from the originally-proposed fix — noted inline). Two items were intentionally not changed: #7 (single-client is correct for this install) and #10 (needs bench observation). The original review text is kept for reference.
 
 Legend: ✅ implemented · ➖ not needed (by design) · ◻ open.
 
-Files reviewed: `WiFi_Windsensor.cpp`, `Calculation.h`, `FunctionsLib.h`, `Definitions.h`, `Configuration.h`, `NMEATelegrams.h`.
+Files reviewed / touched: `WiFi_Windsensor.cpp`, `Calculation.h`, `FunctionsLib.h`, `Definitions.h`, `Configuration.h`, `NMEATelegrams.h`, `AS5600.cpp/.h`, `json_html.h`, `windi_html.h`, `windv_html.h`, `settings_html.h`, and the remaining page HTML.
 
-> Not yet verified with the ESP8266 compiler — do a PlatformIO / `bash run` build before flashing. And re-check the DS18B20 `-6.0 °C` offset (see #1), which was tuned for the old fast polling.
+> Not yet verified with the ESP8266 compiler — do a PlatformIO / `bash run` build before flashing. Wind direction, speed, and temperature are confirmed working on the unit; the instrument gauge visuals (D2–D4) were tuned on-device.
 
 ---
 
@@ -289,7 +289,7 @@ The DS18B20 self-heating correction is now a **Temperature Offset [°C]** field 
 ## Before flashing
 
 1. **Build it** — PlatformIO / `bash run`. The changes were verified structurally (brace balance, logic) via file review, but not compiled here.
-2. **Re-check the DS18B20 `-6.0 °C` offset (#1)** as its own step — with ~3 s polling the sensor self-heats much less, so the offset is likely now too large. Compare against a reference thermometer and adjust.
+2. **Temperature offset** is now a Settings field (`caltemp`, default 10.5 °C — D6) and confirmed reading correctly in the field. Adjust it on the Settings page if it ever drifts against a reference thermometer.
 3. Flash as small, separate commits if you can, so any regression is easy to bisect.
 4. **Confirm `windSensorType`** matches your unit (Settings page). The default is now `Yachta` (AS5600); the change is only felt on a fresh EEPROM or a `valid` bump.
 5. **Applying the new SSID/password:** set them on the web Settings page (keeps your running config), or bump `valid` 12→13 to force a full defaults reset — the latter also resets calibration/offset and everything else, so re-enter those.
