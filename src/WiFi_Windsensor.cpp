@@ -121,6 +121,14 @@ void setup() {
     fver.toCharArray(actconf.fversion, 6);
     saveEEPROMConfig(actconf);
   }
+
+  // One-time init for the caltemp field on units flashed over an older EEPROM
+  // layout (the field did not exist before, so it reads back as garbage). If it
+  // is out of a sane range, seed it with the default - avoids a full config reset.
+  if(isnan(actconf.caltemp) || actconf.caltemp < -40.0 || actconf.caltemp > 40.0){
+    actconf.caltemp = defconf.caltemp;
+    saveEEPROMConfig(actconf);
+  }
  
   // Pin definitions and settings for wind sensor types Yachta and Jukolein
   if(String(actconf.windSensorType) == "Jukolein"){
@@ -252,10 +260,18 @@ void setup() {
     DebugPrintln(3, SCL);
     DebugPrint(3, "SDA: GPIO ");
     DebugPrintln(3, SDA);
-    DebugPrint(3, "Scan I2C at address 0x");
-    if (i2cAddressAS5600 < 0x10) {
-      DebugPrint(3, "0");
+    // Auto-detect the AS5600 address. The standard AS5600 answers at 0x36, but
+    // the AS5600L variant (used on this board) defaults to 0x40. Probe 0x36
+    // first, fall back to 0x40, then point the library at whichever responded.
+    Wire.beginTransmission(i2cAddressAS5600);            // try 0x36 (AS5600)
+    if(Wire.endTransmission() != 0){
+      Wire.beginTransmission(i2cAddressAS5600L);         // try 0x40 (AS5600L)
+      if(Wire.endTransmission() == 0){
+        i2cAddressAS5600 = i2cAddressAS5600L;            // use the L address from now on
+      }
     }
+    ams5600.setAddress(i2cAddressAS5600);                // tell the AS5600 library the detected address
+    DebugPrint(3, "Scan I2C at address 0x");
     DebugPrint(3, String(i2cAddressAS5600, HEX));
     DebugPrint(3, ": ");
     Wire.beginTransmission(i2cAddressAS5600);

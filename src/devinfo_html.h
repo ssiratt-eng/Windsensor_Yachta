@@ -20,14 +20,6 @@ String Devinfo()
  content +=F( "<body>");
  content +=F( "<script src='/js' type='text/javascript'></script>");
  
- // Web page title
- content +=F( "<h2>");
- content += String(actconf.devname) + " " + String(actconf.windSensorType);
- content +=F( "</h2>");
- content += String(actconf.crights);
- content +=F( ", "); 
- content += String(actconf.fversion);
- content +=F( ", CQ: <data id = 'quality2'></data>%");
  content +=F( "<hr align='left'>");
  
  content +=F( "<table>");

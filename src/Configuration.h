@@ -39,6 +39,7 @@ typedef struct {
   int downWindRange = 50;                   // Down wind area = 180° +/- downWindRange
   float calslope = 1.0;                     // Speed sensor calibration slope, default 1.0
   float caloffset = 0.0;                    // Speed sensor calibration offset, default 0.0
+  float caltemp = 10.5;                     // Temperature offset [°C] subtracted from the raw DS18B20 reading (board self-heating). Set on the Settings page.
   char tempSensorType[10] = "DS18B20";      // Type of temperature sensor [Off|DS18B20|BME280]
   int tempSensor = 1;                       // Send data for temp 0=off 1=on (PWWST)
   char tempUnit[2] = "C";                   // Unit of temperature [C|F]

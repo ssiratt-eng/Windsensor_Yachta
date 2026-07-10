@@ -20,16 +20,6 @@ String Error()
  content +=F( "</head>\r\n");
  content +=F( "<body>\r\n");
  
- // Web page title
- content +=F( "<h2>");
- content += String(actconf.devname) + " " + String(actconf.windSensorType);
- content +=F( "</h2>");
- content += String(actconf.crights);
- content +=F( ", "); 
- content += String(actconf.fversion);
- content +=F( ", CQ: ");
- content += String(wlanquality());
- content +=F( "%\r\n"); 
  content +=F( "<hr align='left'>\r\n");
  
  content +=F( "<h3>Error 404: Page not found</h3>\r\n");

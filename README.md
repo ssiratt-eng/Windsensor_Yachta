@@ -66,9 +66,11 @@ With the [Web Flash Tool](https://norbert-walter.github.io/Windsensor_Yachta/fla
 
 ## This build — Moira V1.0 (AS5600 / "Yachta" type)
 
-This board uses an **AS5600** magnetic encoder for wind direction (I2C address `0x36`), a **DS18B20** for temperature, and an **SS40A** Hall sensor for wind speed. In the firmware this is **Wind Sensor Type = "Yachta"**.
+This board uses an **AS5600L** magnetic encoder for wind direction, a **DS18B20** for temperature, and an **SS40A** Hall sensor for wind speed. In the firmware this is **Wind Sensor Type = "Yachta"**.
 
-**Important:** do **not** select **"Yachta 2.0"** — that is the MT6701 variant (I2C address `0x06`), which this board does not have, so wind direction would read zero even with perfect wiring. The shipped default is now `"Yachta"`; if wind direction ever reads nothing, check this setting first on the **Settings** page.
+**Important — AS5600L I2C address:** the **AS5600L** variant defaults to I2C address **0x40**, whereas the plain AS5600 uses **0x36**. The firmware now auto-detects both at boot (it probes 0x36, then 0x40) and points the driver at whichever answers, so wind direction works on either variant. If you build with an original AS5600 it still works. (Before this fix the driver was hardcoded to 0x36, so an AS5600L reported zero direction — magnitude 0 even with a magnet on the chip — while speed worked normally.)
+
+**Important — sensor type:** do **not** select **"Yachta 2.0"** — that is the MT6701 variant (I2C address `0x06`), which this board does not have, so wind direction would read zero. The shipped default is now `"Yachta"`; if wind direction ever reads nothing, check this setting first on the **Settings** page, then confirm the boot serial log shows `Scan I2C at address 0x40: ready`.
 
 ### Connecting
 

@@ -78,16 +78,6 @@ String Startpage(int num, String vname[20], String value[20])
  content +=F( " </script>");
  //#######################################################
  
- // Web page title
- content +=F( "<h2>");
- content += String(actconf.devname) + " " + String(actconf.windSensorType);
- content +=F( "</h2>");
- content += String(actconf.crights);
- content +=F( ", "); 
- content += String(actconf.fversion);
- content +=F( ", CQ: ");
- content += String(int(quality));
- content +=F( "%"); 
  content +=F( "<hr align='left'>");
  content +=F( "<h3><blink><data id='info'></data></blink></h3>");
 

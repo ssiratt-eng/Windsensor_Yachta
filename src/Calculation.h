@@ -77,10 +77,10 @@ void calculationData(){
         else{
           tempSensorStatus = 1;                   // OK
           if(strcmp(actconf.tempUnit, "C") == 0){
-            temperature = rawC - 6.0;                        // With temperature compensation
+            temperature = rawC - actconf.caltemp;                        // Temperature offset (set on the Settings page)
           }
           else{
-            temperature = (rawC - 6.0) * 9.0 / 5.0 + 32.0;   // With temperature compensation
+            temperature = (rawC - actconf.caltemp) * 9.0 / 5.0 + 32.0;   // Temperature offset (set on the Settings page)
           }
         }
         DS18B20.requestTemperatures();   // start next conversion, returns immediately

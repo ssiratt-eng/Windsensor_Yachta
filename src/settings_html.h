@@ -108,6 +108,9 @@ String Settings(int num, String vname[30], String value[30])
     if (vname[i] == "coffset") {
       actconf.caloffset = toFloat(value[i]);
     }
+    if (vname[i] == "ctemp") {
+      actconf.caltemp = toFloat(value[i]);
+    }
   }
 
   // Save the settings if the number of return values is greater 0
@@ -140,16 +143,6 @@ String Settings(int num, String vname[30], String value[30])
    content +=F( "</head>");
    content +=F( "<body>");
    
-   // Web page title
-   content +=F( "<h2>");
-   content += String(actconf.devname) + " " + String(actconf.windSensorType);
-   content +=F( "</h2>");
-   content += String(actconf.crights);
-   content +=F( ", "); 
-   content += String(actconf.fversion);
-   content +=F( ", CQ: ");
-   content += String(int(quality));
-   content +=F( "%"); 
    content +=F( "<hr align='left'>");
    
    content +=F( "<h3>Password Required</h3>");
@@ -284,16 +277,6 @@ String Settings(int num, String vname[30], String value[30])
     content += F("</head>");
     content += F("<body onload='setSelections();'>");
     
-    // Web page title
-    content += F("<h2>");
-    content += String(actconf.devname) + " " + String(actconf.windSensorType);
-    content += F("</h2>");
-    content += String(actconf.crights);
-    content += F(", "); 
-    content += String(actconf.fversion);
-    content += F(", CQ: ");
-    content += String(int(quality));
-    content += F("%"); 
     content += F("<hr align='left'>");
   
     content += F("<form id='form1' name='SetForm' method='get' action='settings'>");
@@ -684,7 +667,23 @@ String Settings(int num, String vname[30], String value[30])
     content += F("' maxlength='20'></td>");
     content += F("<td>[m/s]</td>");
     content += F("</tr>");
-  
+
+    content += F("<tr>");
+    content += F("<td><h3>Temperature Calibration</h3></td>");
+    content += F("<td></td>");
+    content += F("<td></td>");
+    content += F("</tr>");
+
+    content += F("<tr>");
+    content += F("<td>Temperature Offset</td>");
+    content += F("<td><input type='text' required name='ctemp' size='20' value='");
+    char ctemp[20];
+    sprintf(ctemp, "%.2f", actconf.caltemp);
+    content += ctemp;
+    content += F("' maxlength='20'></td>");
+    content += F("<td>[°C]</td>");
+    content += F("</tr>");
+
     content += F("<tr>");
     content += F("<td><br><button id='sub' type='submit'>Save</button></td>");
     content += F("<td></td>");

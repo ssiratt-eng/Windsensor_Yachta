@@ -21,6 +21,7 @@ class AMS_5600
 public:
   AMS_5600(void);
   int getAddress();
+  void setAddress(int address);   // Override I2C address (0x36 = AS5600, 0x40 = AS5600L)
 
   word setMaxAngle(word newMaxAngle = -1);
   word getMaxAngle();

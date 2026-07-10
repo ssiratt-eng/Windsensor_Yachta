@@ -82,6 +82,18 @@ int AMS_5600::getAddress()
   return _ams5600_Address;
 }
 
+/****************************************************
+  Method: setAddress
+  In: i2c address (0x36 = AS5600, 0x40 = AS5600L default)
+  Out: none
+  Description: overrides the i2c address used for all reads/writes.
+  The AS5600L variant defaults to 0x40, not 0x36.
+****************************************************/
+void AMS_5600::setAddress(int address)
+{
+  _ams5600_Address = address;
+}
+
 /*******************************************************
   Method: setMaxAngle
   In: new maximum angle to set OR none

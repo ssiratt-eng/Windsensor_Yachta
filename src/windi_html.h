@@ -57,18 +57,11 @@ String Windi()
  content += F("</head>");
  content += F("<body>");
  
- // Web page title
- content += F("<h2>");
- content += String(actconf.devname) + " " + String(actconf.windSensorType);
- content += F("</h2>");
- content += String(actconf.crights);
- content += F(", "); 
- content += String(actconf.fversion);
- content += F(", CQ: <data id = 'quality'></data>%");
  content += F("<hr align='left'>");
  
  content += F("<h3>Windsensor Instrument  <blink><data id='info'></data></blink></h3>");
 
+ content += F("<div style='position:relative; display:inline-block; line-height:0;'>");
  content += F("<canvas id='myCanvas' width='");
  content += String(actconf.instrumentSize);
  content += F("' height='");
@@ -76,6 +69,15 @@ String Windi()
  content += F("' style='border:0px solid #000000;'>");
  content += F("Your browser does not support the HTML5 canvas tag.");
  content += F("</canvas>");
+ // Clean custom readout overlaid ON the gauge face (built-in LCD is off to avoid its leading-zero bug).
+ // Direction and speed are positioned independently as a % of the gauge - nudge the two top: values to taste.
+ content += F("<div id='readout' style='position:absolute; left:0; right:0; top:0; bottom:0; pointer-events:none; font-weight:bold; color:#FFFFFF; text-shadow:0 0 5px #000, 0 0 5px #000;'>");
+ content += F("<div style='position:absolute; left:50%; top:36%; transform:translate(-50%,-50%); font-size:3.25em; white-space:nowrap;'><span id='rdir'>---</span><sup style='font-size:0.45em;'>&deg;</sup></div>");
+ content += F("<div style='position:absolute; left:50%; top:68%; transform:translate(-50%,-50%); font-size:3.25em; white-space:nowrap;'><span id='rspd'>---</span><span style='font-size:0.6em;'>");
+ content += String(actconf.speedUnit);
+ content += F("</span></div>");
+ content += F("</div>");
+ content += F("</div>");
 
  content += F("<script>");
  content += F("var winddir = 0;");
@@ -202,12 +204,12 @@ String Windi()
  content += String(cisize);
  content += F(",");
  content += F("section: [");
- // Upwind range
- content += F("steelseries.Section(-60, -20, 'rgba(255, 0, 0, 0.8)'),");
- content += F("steelseries.Section(20, 60, 'rgba(0, 255, 0, 0.8)'),");
- // Down wind range
+ // Upwind range (nautical convention: red = port bow, green = starboard bow), meeting at 0 deg
+ content += F("steelseries.Section(315, 360, 'rgba(255, 0, 0, 0.8)'),");   // red  = port    (315-360 deg)
+ content += F("steelseries.Section(0, 45, 'rgba(0, 255, 0, 0.8)'),");      // green = starboard (0-45 deg)
+ // Down wind range (yellow), centred on 180 deg for the full 0-360 scale
  int cistart = 180 - int(actconf.downWindRange);
- int ciende = -180 + int(actconf.downWindRange);
+ int ciende = 180 + int(actconf.downWindRange);
  content += F("steelseries.Section(");
  content += String(cistart);
  content += F(", ");
@@ -222,7 +224,7 @@ String Windi()
  content += F("backgroundColor: steelseries.BackgroundColor.");
  content += String(backcolor);
  content += F(",");
- content += F("lcdVisible: true,");
+ content += F("lcdVisible: false,");   // built-in LCD off; custom readout below (clean 3-digit format)
  content += F("lcdColor: steelseries.LcdColor.");
  content += String(lcdcolor);
  content += F(",");
@@ -232,7 +234,7 @@ String Windi()
  content += F("pointerColor: steelseries.ColorDef.RED,");
  content += F("pointerTypeLatest: steelseries.PointerType.TYPE6,");
  content += F("pointerTypeAverage: steelseries.PointerType.TYPE6,");
- content += F("degreeScaleHalf: true,");
+ content += F("degreeScaleHalf: false,");   // full 0-360 compass scale (was half/±180)
  //content += F("fullScaleDeflectionTime: 0.1,");                 // Only when using setValueAnimatedAverage (actually is the lib faulty)
  content += F("});");
  // Start values
@@ -255,7 +257,7 @@ String Windi()
  content += F("backgroundColor: steelseries.BackgroundColor.");
  content += String(backcolor);
  content += F(",");
- content += F("lcdVisible: true,");
+ content += F("lcdVisible: false,");   // built-in LCD off; custom readout below (clean 3-digit format)
  content += F("lcdColor: steelseries.LcdColor.");
  content += String(lcdcolor);
  content += F(",");
@@ -265,7 +267,7 @@ String Windi()
  content += F("pointerColor: steelseries.ColorDef.RED,");
  content += F("pointerTypeLatest: steelseries.PointerType.TYPE6,");
  content += F("pointerTypeAverage: steelseries.PointerType.TYPE6,");
- content += F("degreeScaleHalf: true,");
+ content += F("degreeScaleHalf: false,");   // full 0-360 compass scale (was half/±180)
  //content += F("fullScaleDeflectionTime: 0.1,");                 // Only when using setValueAnimatedAverage (actually is the lib faulty)
  content += F("});");
  // Start values
@@ -280,12 +282,14 @@ String Windi()
  content += F("var myObj = JSON.parse(this.responseText);");
  content += F("windtype = myObj.Device.DeviceSettings.WindType;");
  content += F("winddir = myObj.Device.MeasuringValues.WindDirection.Value;");
- content += F("winddir = Math.round(winddir*10)/10;");
+ content += F("winddir = Math.round(winddir);");   // whole degrees (no decimal) for the gauge/LCD
  content += F("dirunit = myObj.Device.MeasuringValues.WindDirection.Unit;");
  content += F("windspeed = myObj.Device.MeasuringValues.WindSpeed.Value;");
  content += F("windspeed = Math.round(windspeed*10)/10;");
  content += F("speedunit = myObj.Device.MeasuringValues.WindSpeed.Unit;");
- content += F("document.getElementById('quality').innerHTML = myObj.Device.NetworkParameter.ConnectionQuality.Value;");
+ // Update the clean custom readout every poll (3-digit direction, 1-decimal speed)
+ content += F("document.getElementById('rdir').innerHTML = ('00' + (winddir % 360)).slice(-3);");
+ content += F("document.getElementById('rspd').innerHTML = windspeed.toFixed(1);");
  // If Demo Mode active the give out a message
  content += F("servermode = myObj.Device.NetworkParameter.ServerMode;");
  content += F("if (servermode == 4) {");

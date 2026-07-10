@@ -29,7 +29,7 @@ String Windv()
  content +=F( "var winddir = 0;");
  content +=F( "var dirunit = '  ';");
  content +=F( "winddir = myObj.Device.MeasuringValues.WindDirection.Value;");
- content +=F( "winddir = Math.round(winddir*10)/10;");
+ content +=F( "winddir = ('00' + Math.round(winddir)).slice(-3);");   // whole number, always 3 digits (e.g. 007, 045, 359)
  content +=F( "dirunit = myObj.Device.MeasuringValues.WindDirection.Unit;");
  content +=F( "var dir = winddir + ' ' + dirunit;");
  content +=F( "document.getElementById('winddir').innerHTML = dir;");
@@ -94,8 +94,6 @@ String Windv()
    content +=F( "document.getElementById('altitude').innerHTML = alti;");
  }
  
- content +=F( "document.getElementById('quality').innerHTML = myObj.Device.NetworkParameter.ConnectionQuality.Value;");
-
  // If Demo Mode active the give out a message
  content += F("servermode = myObj.Device.NetworkParameter.ServerMode;");
  content += F("if (servermode == 4) {");
@@ -119,13 +117,6 @@ String Windv()
  content +=F( " </script>");
  
  // Web page title
- content +=F( "<h2>");
- content += String(actconf.devname) + " " + String(actconf.windSensorType);
- content +=F( "</h2>");
- content += String(actconf.crights);
- content +=F( ", "); 
- content += String(actconf.fversion);
- content +=F( ", CQ: <data id = 'quality'></data>%");
  content +=F( "<hr align='left'>");
  
  content +=F( "<h3>Windsensor Values  <blink><data id='info'></data></blink></h3>");

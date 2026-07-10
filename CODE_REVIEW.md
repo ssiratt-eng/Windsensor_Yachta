@@ -231,8 +231,9 @@ New `Health` block so the masthead unit can be diagnosed from the app without a 
 
 ## Board cross-check (from the schematic / PCB)
 
-Cross-checked the firmware against the board — AS5600 (direction), DS18B20 (temperature), SS40A Hall (speed), ESP-12E/F, DCDCMINI 3.3 V, reverse-polarity diode, 36 V max input.
+Cross-checked the firmware against the board — AS5600**L** (direction, I2C 0x40), DS18B20 (temperature), SS40A Hall (speed), ESP-12E/F, DCDCMINI 3.3 V, reverse-polarity diode, 36 V max input.
 
+- **AS5600L I2C address (0x40 vs 0x36) — ✅ Done. This was the actual reason wind direction never worked.** The board's encoder is an **AS5600L**, whose default I2C address is **0x40** (per the ams datasheet), but the bundled `AS5600` library is hardcoded to **0x36** (the non-L AS5600). The firmware therefore polled 0x36, got no answer, and reported magnitude/direction = 0 no matter where the magnet sat — while speed kept working (separate Hall on a GPIO, not I2C). This is not exposed in Settings, so it needs a firmware change. Fix: added `AMS_5600::setAddress()`, an `i2cAddressAS5600L = 0x40` constant, and boot-time auto-detection that probes 0x36, falls back to 0x40, and points the library at whichever responds (so both AS5600 and AS5600L boards work). **Requires a reflash.** After flashing, the boot serial log should print `Scan I2C at address 0x40: ready` and a non-zero magnitude.
 - **`windSensorType` default corrected — ✅ Done.** The direction sensor is an **AS5600** = the **"Yachta"** type. The shipped default was **"Yachta 2.0"**, which drives an **MT6701** (I2C `0x06`) that isn't on this board — so a fresh flash or a `valid`-triggered defaults reset would leave wind direction dead. Default is now `"Yachta"`. The running unit is unaffected (EEPROM wins); **verify this matches your unit's current Settings value** — it could instead be `Jukolein` if the speed Hall sits on GPIO2 rather than GPIO14 (same AS5600, different pin map).
 - **Speed sensor is a Hall switch (SS40A), not a reed.** Firmware comments say "reed switch" — functionally identical (a digital pulse), just a doc nit; the internal `INPUT_PULLUP` suits the Hall's open-collector output.
 - **Decoupling (optional, hardware):** the 3.3 V rail has 22 µF + 0.1 µF. With modem sleep now disabled the ESP draws steadier current plus WiFi-TX spikes; ~100 µF of extra bulk at the ESP `VCC` would add margin. The house-battery supply is stable, so this is belt-and-braces.
@@ -240,15 +241,50 @@ Cross-checked the firmware against the board — AS5600 (direction), DS18B20 (te
 
 ---
 
+## Display / UI customisation
+
+Field-tested refinements to the web instrument/values pages (all firmware-served HTML — need a reflash). Wind direction was confirmed working after the AS5600L fix; these tidy up how it's presented.
+
+### D1. Wind direction as whole degrees — ✅ Done
+Direction is shown as a whole number, zero-padded to 3 digits (`007`, `045`, `359`). The values screen (`windv_html.h`) formats it directly; the instrument (`windi_html.h`) rounds to an integer.
+
+### D2. Instrument: full 0–360 compass — ✅ Done
+`windi_html.h` sets `degreeScaleHalf: false` on the steelseries `WindDirection2` gauge, so it's a full 0–360 compass instead of the old ±180 half-scale (which read 0–180 to starboard and −1…−179 to port). The library redraws the background scale numbers automatically.
+
+### D3. Port/starboard bow markers — ✅ Done
+The gauge section markers follow the nautical convention and meet at 0°: **red 315–360° (port)**, **green 0–45° (starboard)**. The yellow downwind marker was re-expressed as `180 ± downWindRange` so it renders correctly on the full-circle scale.
+
+### D4. Clean readout on the gauge face — ✅ Done
+The steelseries built-in LCD prepends `00` to the heading (a library quirk on the full scale: `10`→`0010`, `100`→`00100`). It's disabled (`lcdVisible: false`) and replaced by a custom overlay on the gauge face — direction (3-digit) with a superscript degree symbol, speed below it with the unit — fully under our control. Positions/sizes are simple `top:` / `font-size:` values in `windi_html.h`.
+
+### D5. NMEA one-decimal formatting — ✅ Done (was review #9)
+Wind angle/speed (MWV, VWR, VPW, PWINF) and the environment sentences use `String(value, 1)`.
+
+### D6. Temperature offset moved to Settings — ✅ Done
+The DS18B20 self-heating correction is now a **Temperature Offset [°C]** field on the Settings page (`caltemp`, default 10.5), instead of a hardcoded constant — tunable without reflashing. Added to the config struct **without** bumping `valid`; a one-time guard in `setup()` seeds it if it reads back as garbage on a unit flashed over the older EEPROM layout, so existing settings survive. The sealed masthead enclosure traps regulator + ESP heat, which is why the raw reading runs ~10 °C high.
+
+### D7. Removed clutter — ✅ Done
+- **"CQ" (connection quality)** removed everywhere (instrument, values, main, and the utility pages incl. the device-info `quality2`). It read 0 % because AP-only mode dropped the client-WiFi link it measured, and the ESP8266 can't readily read a connected station's RSSI in AP mode.
+- **Device title "Windsensor Yachta"** removed from the top of every page.
+- **Copyright/version line "NoWa (C) 2026, V1.21"** removed from the top of every page (still present in `/json` for reference).
+
+---
+
 ## What changed, by file
 
-- **`Calculation.h`** — `calculationData()`: tiny `ATOMIC()` snapshot (#2), async DS18B20 read (#1), `strcmp` sensor-type comparisons (#4); runtime I2C re-probe + magnet/temperature fault detection (U4).
+- **`Calculation.h`** — `calculationData()`: tiny `ATOMIC()` snapshot (#2), async DS18B20 read (#1), `strcmp` sensor-type comparisons (#4); runtime I2C re-probe + magnet/temperature fault detection (U4); temperature uses the configurable `caltemp` offset (D6).
 - **`FunctionsLib.h`** — ISRs no longer toggle interrupts (#3); `buildaverage`/`sendNMEA`/`sendNMEA2`/`winddata` cleaned up (#3); `getindex()` bounded template (#5).
-- **`NMEATelegrams.h`** — `strcmp` comparisons (#4); one-decimal formatting (#9).
-- **`WiFi_Windsensor.cpp`** — DS18B20 async init in `setup()` (#1); `emitTelegrams()` helper replacing 4 send blocks (#6); non-blocking idle pacing (#8); `strcmp` in the loop send path (#4); AP-only WiFi + no modem sleep + `persistent(false)` (U1); station-aware status LED (U1); low-heap auto-reboot (U3); reset-reason capture + min-heap tracking (U5).
+- **`NMEATelegrams.h`** — `strcmp` comparisons (#4); one-decimal formatting (#9 / D5).
+- **`WiFi_Windsensor.cpp`** — DS18B20 async init in `setup()` (#1); `emitTelegrams()` helper replacing 4 send blocks (#6); non-blocking idle pacing (#8); `strcmp` in the loop send path (#4); AP-only WiFi + no modem sleep + `persistent(false)` (U1); station-aware status LED (U1); low-heap auto-reboot (U3); reset-reason capture + min-heap tracking (U5); AS5600/AS5600L address auto-detection at boot (Board cross-check); one-time `caltemp` init (D6).
 - **`json_html.h`** — `strcmp` comparisons + `reserve()` on the response string (U2); `Health` block (U5).
-- **`Definitions.h`** — health/telemetry globals: `resetReason`, `minFreeHeap`, `windDirSensorOK`, `tempSensorStatus` (U4/U5).
-- **`Configuration.h`** — AP SSID/password defaults (U6); `windSensorType` default `Yachta 2.0` → `Yachta` to match the AS5600 board (Board cross-check).
+- **`Definitions.h`** — health/telemetry globals: `resetReason`, `minFreeHeap`, `windDirSensorOK`, `tempSensorStatus` (U4/U5); `i2cAddressAS5600L = 0x40` constant (Board cross-check).
+- **`AS5600.h` / `AS5600.cpp`** — added `setAddress()` so the driver can target the AS5600L's 0x40 address (Board cross-check).
+- **`Configuration.h`** — AP SSID/password defaults (U6); `windSensorType` default `Yachta 2.0` → `Yachta` to match the AS5600 board (Board cross-check); `caltemp` temperature-offset field (D6).
+- **`windi_html.h`** — instrument: full 0–360 scale (D2), port/starboard + downwind markers (D3), custom on-gauge readout replacing the built-in LCD (D4), title/CQ/copyright removed (D7).
+- **`windv_html.h`** — values screen: 3-digit direction (D1); title/CQ/copyright removed (D7).
+- **`settings_html.h`** — **Temperature Offset** field (D6); title/CQ/copyright removed (D7).
+- **`main_html.h`, `devinfo_html.h`, `firmware_html.h`, `restart_html.h`, `error_html.h`** — title / copyright / CQ removed from page tops (D7).
+- **`js_html.h`** — removed the device-info `quality2` (CQ) updater (D7).
 
 ## Before flashing
 

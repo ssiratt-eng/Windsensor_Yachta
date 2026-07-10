@@ -38,15 +38,6 @@ String Firmware(int num, String vname[20], String value[20])
    content +=F( "<body>");
    
    // Web page title
-   content +=F( "<h2>");
-   content += String(actconf.devname) + " " + String(actconf.windSensorType);
-   content +=F( "</h2>");
-   content += String(actconf.crights);
-   content +=F( ", "); 
-   content += String(actconf.fversion);
-   content +=F( ", CQ: ");
-   content += String(int(quality));
-   content +=F( "%"); 
    content +=F( "<hr align='left'>");
    
    content +=F( "<h3>Password Required</h3>");
@@ -185,15 +176,6 @@ String Firmware(int num, String vname[20], String value[20])
    content +=F( "<body onload='check_internet();'>");
    
    // Web page title
-   content +=F( "<h2>");
-   content += String(actconf.devname) + " " + String(actconf.windSensorType);
-   content +=F( "</h2>");
-   content += String(actconf.crights);
-   content +=F( ", "); 
-   content += String(actconf.fversion);
-   content +=F( ", CQ: ");
-   content += String(int(quality));
-   content +=F( "%"); 
    content +=F( "<hr align='left'>");
    
    content +=F( "<h3>Firmware Update</h3>");

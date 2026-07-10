@@ -32,7 +32,8 @@ int ONE_WIRE_BUS = 12;            // 1Wire bus on GPIO 12 (D6)
 int I2C_SCL = 5;                  // I2C SCL
 int I2C_SDA = 4;                  // I2C SDA
 int i2creadyAS5600 = 0;           // Result of I2C scan for AS5600
-byte i2cAddressAS5600 = 0x36;     // I2C address AS5600
+byte i2cAddressAS5600 = 0x36;     // Active AS5600 I2C address (standard AS5600 = 0x36; auto-detected at boot)
+byte i2cAddressAS5600L = 0x40;    // AS5600L default I2C address (0x40). This board uses the L variant.
 int i2creadyMT6701 = 0;           // Result of I2C scan for MT6701
 byte i2cAddressMT6701 = 0x06;     // I2C address MT6701
 int i2creadyBME280 = 0;           // Result of I2C scan for BME280

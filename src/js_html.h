@@ -58,7 +58,6 @@ String JS()
  content +=F( "quality = document.getElementById('quality');");
  content +=F( "quality.value = myObj.Device.NetworkParameter.ConnectionQuality.Value;");
  content +=F( "document.getElementById('qunit').innerHTML = myObj.Device.NetworkParameter.ConnectionQuality.Unit;");
- content +=F( "document.getElementById('quality2').innerHTML = myObj.Device.NetworkParameter.ConnectionQuality.Value;");
  
  if(String(actconf.tempSensorType) == "DS18B20"){
    content +=F( "temp = document.getElementById('temp');");
