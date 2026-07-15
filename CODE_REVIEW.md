@@ -285,6 +285,15 @@ The DS18B20 self-heating correction is now a **Temperature Offset [°C]** field 
 - **`settings_html.h`** — **Temperature Offset** field (D6); title/CQ/copyright removed (D7).
 - **`main_html.h`, `devinfo_html.h`, `firmware_html.h`, `restart_html.h`, `error_html.h`** — title / copyright / CQ removed from page tops (D7).
 - **`js_html.h`** — removed the device-info `quality2` (CQ) updater (D7).
+- **`firmware_html.h`** — removed the "update from GitHub online" option (form, button, and internet-fetch JS); the Firmware Update page is now a local `.bin` upload to `/update` only.
+
+## Firmware update (OTA)
+
+The build already serves an `ESP8266HTTPUpdateServer` at `/update` plus a Firmware Update page at `/firmware`, so firmware can be flashed **over WiFi**: connect to the AP, open `/firmware`, upload the `.bin`. The GitHub online-update option was removed — it's local upload only. The upload is MD5-verified before it commits, so a failed/interrupted transfer leaves the current firmware running.
+
+**Do the upload from a laptop, not a phone.** Confirmed in the field: phone browsers refuse the file-upload POST to the bare AP IP — the page loads but *Update Firmware* fails instantly ("can't be reached") with nothing transferred and no reboot. A laptop joined to the AP uploads reliably. (GET requests / viewing pages work fine from a phone; only the multipart upload POST is affected.)
+
+**No automatic rollback.** The ESP8266 `eboot` bootloader copies the new image over the old one (the 2× sketch space is upload staging, not a retained A/B slot), so true A/B rollback isn't available with the stock Arduino OTA — a valid-but-crashing image needs USB recovery. Practical policy: **bench-test each build over USB first, then OTA the same file to the installed unit,** and keep the USB port reachable. (rBoot would give real A/B rollback but is incompatible with the Arduino `Update`/`HTTPUpdateServer` flow — not worth it here.)
 
 ## Before flashing
 

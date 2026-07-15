@@ -89,6 +89,21 @@ The web instrument shows a full **0–360° compass** with a clean readout on th
 
 A full record of the firmware and UI changes — reliability fixes, the AS5600L address fix, WiFi/AP tuning, sensor-health telemetry, and the display pass — is in [`CODE_REVIEW.md`](CODE_REVIEW.md).
 
+### Firmware update (OTA)
+
+Firmware can be updated **over WiFi** — no USB needed once the unit is installed at the masthead:
+
+1. Build in PlatformIO. Alongside `firmware.bin`, the build writes a version-stamped copy **`Windsensor_Vx.x.bin`** into `.pio/build/d1_mini/` (the version comes from `fversion` in `Configuration.h`). Upload that one so the filename matches the version shown on the Device Info page. Bump `fversion` in `Configuration.h` for each release and the filename follows automatically.
+2. From a **laptop** joined to the sensor's access point (`MoiraWind`), open `http://192.168.5.1/firmware`.
+3. Choose the `.bin` file and press **Update Firmware**. The unit flashes and reboots, and a message confirms success.
+
+Notes:
+
+* **Do the upload from a laptop, not a phone.** Phone browsers routinely refuse the file-upload POST to the bare AP address — the page loads fine, but pressing *Update Firmware* fails instantly with "can't be reached" and nothing transfers. A laptop on `MoiraWind` uploads reliably. (Phones are fine for viewing the instrument/values pages; it's only the firmware upload that trips them up.)
+* The upload is MD5-verified before it is applied, so an interrupted or corrupt transfer simply leaves the current firmware running.
+* The ESP8266 has **no automatic rollback** to the previous version (its bootloader copies the new image over the old one). So **bench-test each build over USB before flashing an installed unit over the air**, and keep the USB port reachable as a fallback.
+* This build is **local upload only** — the older "update from GitHub online" option has been removed.
+
 ## How can I use it?
 
 I use the windsensor in combination with [OpenPlotter](http://www.sailoog.com/openplotter) on a Raspberry Pi 3B. OpenPlotter serves as access point for WiFi devices. The windsensor connects to OpenPlotter via WiFi and transmits the NMEA0183 data telegrams every second. The windsensor sends NMEA0183 telegrams. Check here [link](http://www.nmea.de/nmea0183datensaetze.html) for more information. 
