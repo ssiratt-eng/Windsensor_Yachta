@@ -252,7 +252,7 @@ Direction is shown as a whole number, zero-padded to 3 digits (`007`, `045`, `35
 `windi_html.h` sets `degreeScaleHalf: false` on the steelseries `WindDirection2` gauge, so it's a full 0–360 compass instead of the old ±180 half-scale (which read 0–180 to starboard and −1…−179 to port). The library redraws the background scale numbers automatically.
 
 ### D3. Port/starboard bow markers — ✅ Done
-The gauge section markers follow the nautical convention and meet at 0°: **red 315–360° (port)**, **green 0–45° (starboard)**. The yellow downwind marker was re-expressed as `180 ± downWindRange` so it renders correctly on the full-circle scale.
+The gauge section markers follow the nautical convention: **red 300–340° (port bow)**, **green 20–60° (starboard bow)** — the original two-arc positions with a gap dead-ahead, expressed in 0–360 terms for the full-circle scale. The yellow downwind marker was re-expressed as `180 ± downWindRange` so it renders correctly on the full-circle scale.
 
 ### D4. Clean readout on the gauge face — ✅ Done
 The steelseries built-in LCD prepends `00` to the heading (a library quirk on the full scale: `10`→`0010`, `100`→`00100`). It's disabled (`lcdVisible: false`) and replaced by a custom overlay on the gauge face — direction (3-digit) with a superscript degree symbol, speed below it with the unit — fully under our control. Positions/sizes are simple `top:` / `font-size:` values in `windi_html.h`.

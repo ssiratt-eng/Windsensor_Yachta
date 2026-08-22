@@ -204,9 +204,9 @@ String Windi()
  content += String(cisize);
  content += F(",");
  content += F("section: [");
- // Upwind range (nautical convention: red = port bow, green = starboard bow), meeting at 0 deg
- content += F("steelseries.Section(315, 360, 'rgba(255, 0, 0, 0.8)'),");   // red  = port    (315-360 deg)
- content += F("steelseries.Section(0, 45, 'rgba(0, 255, 0, 0.8)'),");      // green = starboard (0-45 deg)
+ // Upwind range (nautical convention: red = port bow, green = starboard bow) - original positions
+ content += F("steelseries.Section(300, 340, 'rgba(255, 0, 0, 0.8)'),");   // red  = port bow (300-340 deg)
+ content += F("steelseries.Section(20, 60, 'rgba(0, 255, 0, 0.8)'),");     // green = starboard bow (20-60 deg)
  // Down wind range (yellow), centred on 180 deg for the full 0-360 scale
  int cistart = 180 - int(actconf.downWindRange);
  int ciende = 180 + int(actconf.downWindRange);
